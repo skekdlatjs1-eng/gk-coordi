@@ -1,6 +1,4 @@
-/* 게임지식 도깨비의세계 코디 시뮬레이터
-   그림·아이템 자료: 깨비지지(kkaebigg.com) 코디 시뮬레이터 자료(atlas·icons·index·fx·배경·coordi.json)
-   레이어 행 = [프레임, 정렬순서, 동점순서, x, y, 팔레트, 피부 팔레트, 염색 구간] */
+/* 게임지식 도깨비의세계 코디 시뮬레이터 — 레이어 행 = [프레임, 정렬순서, 동점순서, x, y, 팔레트, 피부 팔레트, 염색 구간] */
 (function () {
   'use strict';
   var root = document.getElementById('gk-coordi');
@@ -8,46 +6,56 @@
   var BASE = root.getAttribute('data-base') || 'assets/';
   var ASSET = function (name) { var m = window.GK_COORDI_ASSETS; return (m && m[name]) || BASE + name; };
 
-  var SLOT_LABEL = { hair: '헤어', eyes: '눈', mouth: '입', face: '얼굴', upper: '눈가 장식', lower: '입가 장식', hat: '모자', outfit: '의복', weapon: '무기' };
-  var SRC_TABS = [['all', '전체'], ['shop', '상점'], ['combine', '합성'], ['gear', '장비'], ['etc', '기타']];
+  var SLOT_LABEL = { hair: '헤어', eyes: '눈', mouth: '입', face: '얼굴', upper: '눈가', lower: '입가', hat: '모자', outfit: '의복', weapon: '무기' };
+  var SLOT_TAB = { hair: 'hair', eyes: 'eyes', mouth: 'mouth', face: 'face', upper: 'face', lower: 'face', hat: 'hat', outfit: 'outfit', weapon: 'weapon' };
+  var BOARD = ['hat', 'hair', 'eyes', 'mouth', 'face', 'upper', 'lower', 'outfit', 'weapon'];
+  var SRC_TABS = [['all', '전체'], ['shop', '상점'], ['combine', '합성'], ['gear', '장비 외형'], ['etc', '기타']];
   var SRC_SLOTS = { hat: 1, outfit: 1, weapon: 1, face: 1 };
-  var VIEW_NAME = ['정면', '왼쪽 아래', '왼쪽', '왼쪽 위', '뒤', '오른쪽 위', '오른쪽', '오른쪽 아래'];
+  var VIEW_ARROW = ['↓', '↙', '←', '↖', '↑', '↗', '→', '↘'];
+  var VIEW_NAME = ['정면', '왼쪽 앞', '왼쪽', '왼쪽 뒤', '뒷모습', '오른쪽 뒤', '오른쪽', '오른쪽 앞'];
   var KEEP_DYE = { hair: 1, eyes: 1 };
   var PRESET_KEY = 'gk-coordi-presets', STATE_KEY = 'gk-coordi-state';
 
-  var D, E, atlas, icons, slots, byId = {}, srcOf = {}, GEAR = {};
+  var D, E, atlas, slots, byId = {}, srcOf = {}, GEAR = {};
   var state = { g: 'm', sel: {}, dye: {}, skin: null, bg: 'none', view: 0 };
-  var tab = 'hair', srcTab = 'all', query = '';
+  var tab = 'hair', srcTab = 'all', query = '', dyeFocus = null, palGroup = 0;
   var bgImg = {}, indexData = null, indexLoading = false, fxImg = null, fxRaf = 0;
   var off = document.createElement('canvas'), offCtx = off.getContext('2d');
 
-  // ---------- 화면 틀
+  var SVG = {
+    dice: '<svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="4"/><circle cx="8.5" cy="8.5" r="1.3"/><circle cx="15.5" cy="15.5" r="1.3"/><circle cx="12" cy="12" r="1.3"/></svg>',
+    reset: '<svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4"/></svg>',
+    link: '<svg viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>',
+    save: '<svg viewBox="0 0 24 24"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 19h14"/></svg>',
+    brush: '<svg viewBox="0 0 24 24"><path d="M14 4l6 6-8 8H6v-6z"/><path d="M11 7l6 6"/></svg>',
+    x: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>',
+    search: '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/></svg>'
+  };
+
   root.innerHTML =
-    '<div class="cd">' +
-    '<section class="cd-left">' +
-    '<div class="cd-card cd-stage">' +
-    '<div class="cd-row"><div class="cd-seg" id="cdG"><button data-g="m">남성</button><button data-g="w">여성</button></div>' +
-    '<div class="cd-seg" id="cdBg"><button data-bg="none">배경 없음</button><button data-bg="day">낮</button><button data-bg="night">밤</button></div></div>' +
-    '<div class="cd-view"><button class="cd-arrow" data-turn="1" aria-label="왼쪽으로 돌리기">‹</button>' +
-    '<div class="cd-canvas"><canvas id="cdCv" role="img" aria-label="코디 미리보기"></canvas><p class="cd-load" id="cdLoad">그림을 불러오는 중…</p></div>' +
-    '<button class="cd-arrow" data-turn="-1" aria-label="오른쪽으로 돌리기">›</button></div>' +
-    '<p class="cd-dir" id="cdDir">정면</p>' +
-    '<div class="cd-acts"><button data-act="rand">무작위</button><button data-act="reset">초기화</button><button data-act="link">링크 복사</button><button data-act="png">이미지 저장</button></div>' +
-    '<p class="cd-status" id="cdSt" aria-live="polite"></p>' +
-    '</div>' +
-    '<div class="cd-card"><h3 class="cd-h">입은 아이템 <small id="cdPn"></small></h3><ul class="cd-picked" id="cdPk"></ul></div>' +
-    '<div class="cd-card"><h3 class="cd-h">내 프리셋 <small>최대 12개 · 이 브라우저에 저장</small></h3>' +
-    '<div class="cd-psave"><input id="cdPname" maxlength="20" placeholder="프리셋 이름"><button id="cdPbtn">저장</button></div><ul class="cd-presets" id="cdPl"></ul></div>' +
+    '<div class="gc">' +
+    '<section class="gc-room">' +
+    '<div class="gc-top"><div class="gc-tg" id="cdG" role="radiogroup" aria-label="성별"><button data-g="m">남</button><button data-g="w">여</button></div>' +
+    '<div class="gc-bgs" id="cdBg" role="radiogroup" aria-label="배경"><button data-bg="none" title="배경 없음"><i class="gc-bgi n"></i></button><button data-bg="day" title="낮"><i class="gc-bgi d"></i></button><button data-bg="night" title="밤"><i class="gc-bgi k"></i></button></div></div>' +
+    '<div class="gc-stage" tabindex="0" aria-label="미리보기, 좌우 화살표로 방향 전환"><canvas id="cdCv" role="img" aria-label="코디 미리보기"></canvas><p class="gc-load" id="cdLoad">그림을 불러오는 중…</p></div>' +
+    '<div class="gc-dial" id="cdDial" role="radiogroup" aria-label="방향"></div>' +
+    '<div class="gc-acts">' +
+    '<button data-act="rand">' + SVG.dice + '<span>무작위</span></button>' +
+    '<button data-act="reset">' + SVG.reset + '<span>초기화</span></button>' +
+    '<button data-act="link">' + SVG.link + '<span>링크</span></button>' +
+    '<button data-act="png" class="pri">' + SVG.save + '<span>PNG 저장</span></button></div>' +
+    '<p class="gc-st" id="cdSt" aria-live="polite"></p>' +
+    '<div class="gc-board" id="cdBoard"></div>' +
     '</section>' +
-    '<section class="cd-card cd-right">' +
-    '<div class="cd-tabs" id="cdTabs" role="tablist"></div>' +
-    '<div class="cd-tools"><div class="cd-src" id="cdSrc"></div><input id="cdQ" type="search" placeholder="아이템 이름 검색"></div>' +
-    '<div class="cd-list" id="cdList"></div>' +
-    '</section></div>' +
-    '<div class="cd-pop" id="cdPop" hidden><div class="cd-pop-in"><div class="cd-pop-h"><b id="cdPopT"></b><button data-close aria-label="닫기">×</button></div><div id="cdPopB"></div></div></div>';
+    '<section class="gc-shop">' +
+    '<div class="gc-tabs" id="cdTabs" role="tablist"></div>' +
+    '<div class="gc-tools" id="cdTools"><label class="gc-q">' + SVG.search + '<input id="cdQ" type="search" placeholder="이름으로 찾기"></label><div class="gc-src" id="cdSrc"></div></div>' +
+    '<div class="gc-list" id="cdList"></div>' +
+    '<div class="gc-presets"><div class="gc-ph"><b>내 코디 보관함</b><small id="cdPc"></small><button id="cdPbtn">+ 지금 코디 담기</button></div><div class="gc-pl" id="cdPl"></div></div>' +
+    '</section></div>';
 
   var $ = function (id) { return document.getElementById(id); };
-  var cv = $('cdCv'), ctx = cv.getContext('2d');
+  var cv = $('cdCv');
   function el(tag, cls, text) { var x = document.createElement(tag); if (cls) x.className = cls; if (text != null) x.textContent = text; return x; }
   function pickG(v) { return Array.isArray(v) ? v[state.g === 'w' ? 1 : 0] : v; }
   function item(s, id) { return id == null ? null : (byId[s] || {})[id] || null; }
@@ -230,10 +238,10 @@
 
   // ---------- 아이콘
   function icon(it, px) {
-    var box = el('span', 'cd-ico'), idx = it ? pickG(it.ic) : null;
+    var box = el('span', 'gc-ico'), idx = it ? pickG(it.ic) : null;
+    box.style.width = box.style.height = px + 'px';
     if (idx == null) { box.classList.add('is-none'); return box; }
     var I = D.icons, s = px / I.cell;
-    box.style.width = box.style.height = px + 'px';
     box.style.backgroundImage = 'url(' + ASSET('icons.webp') + ')';
     box.style.backgroundSize = (I.w * s) + 'px ' + (I.h * s) + 'px';
     box.style.backgroundPosition = (-(idx % I.cols) * px) + 'px ' + (-Math.floor(idx / I.cols) * px) + 'px';
@@ -248,28 +256,62 @@
     for (var j = p[0]; j <= p[1] && j * 4 < c.length; j++) { var o = j * 4; if (!c[o + 3]) continue; var d = Math.abs(E.oklab(c[o], c[o + 1], c[o + 2])[0] - ref); if (d < bd) { bd = d; best = 'rgb(' + c[o] + ',' + c[o + 1] + ',' + c[o + 2] + ')'; } }
     return best;
   }
+  function partColor(s, k) { var cid = s === 'skin' ? state.skin : dyeOf(s)[k]; return hex(cid) ? '#' + hex(cid) : swatchOf(s, k); }
+  function partName(s, it, k) { return s === 'skin' ? '피부' : it.dp > 1 ? '부위 ' + (k + 1) : s === 'hair' ? '머리색' : s === 'eyes' ? '눈동자' : '색'; }
 
-  // ---------- 오른쪽 목록
+  // ---------- 착용 슬롯판 (왼쪽 아래)
+  function renderBoard() {
+    var B = $('cdBoard'); B.innerHTML = '';
+    BOARD.forEach(function (s) {
+      var it = item(s, state.sel[s]), t = el('div', 'gc-slot' + (it ? ' on' : '') + (SLOT_TAB[s] === tab ? ' cur' : ''));
+      var go = el('button', 'gc-sgo'); go.title = it ? pickG(it.n) : SLOT_LABEL[s] + ' 고르기';
+      go.appendChild(it ? icon(it, 40) : el('span', 'gc-ph-ico', '+'));
+      go.appendChild(el('small', null, SLOT_LABEL[s]));
+      go.onclick = function () { tab = SLOT_TAB[s]; srcTab = 'all'; query = ''; $('cdQ').value = ''; renderAll(); };
+      t.appendChild(go);
+      if (it) {
+        var x = el('button', 'gc-sx'); x.innerHTML = SVG.x; x.setAttribute('aria-label', pickG(it.n) + ' 벗기'); x.onclick = function () { setSlot(s, null); }; t.appendChild(x);
+        if (it.dp) {
+          var dots = el('button', 'gc-dots'); dots.setAttribute('aria-label', SLOT_LABEL[s] + ' 염색');
+          for (var k = 0; k < it.dp; k++) { var d = el('i'); d.style.background = partColor(s, k); dots.appendChild(d); }
+          dots.onclick = function () { openDye(s, 0); }; t.appendChild(dots);
+        }
+      }
+      B.appendChild(t);
+    });
+    var sk = el('div', 'gc-slot on' + (tab === 'dye' && dyeFocus && dyeFocus.s === 'skin' ? ' cur' : ''));
+    var sg = el('button', 'gc-sgo'); var sw = el('span', 'gc-skin'); sw.style.background = partColor('skin', 0);
+    sg.appendChild(sw); sg.appendChild(el('small', null, '피부')); sg.onclick = function () { openDye('skin', 0); };
+    sk.appendChild(sg); B.appendChild(sk);
+  }
+
+  // ---------- 오른쪽: 탭·목록
   function inSrc(it) { return srcTab === 'all' || (srcTab === 'gear' ? !!GEAR[it.id] : srcOf[it.id] === srcTab); }
   function match(it) {
     if (!query) return true;
     var q = query.replace(/\s+/g, '').toLowerCase(), n = String(pickG(it.n)).replace(/\s+/g, '').toLowerCase();
     return n.indexOf(q) >= 0 || (GEAR[it.id] || []).some(function (g) { return g.replace(/\s+/g, '').toLowerCase().indexOf(q) >= 0; });
   }
+  function tabIcon(key) {
+    if (key === 'dye') { var b = el('span', 'gc-tico dye'); b.innerHTML = SVG.brush; return b; }
+    var t = D.tabs.filter(function (x) { return x.key === key; })[0], s = t.groups[0].slot;
+    return icon(item(s, state.sel[s]) || D.items[s][0], 26);
+  }
   function renderTabs() {
-    var t = $('cdTabs'); t.innerHTML = '';
+    var T = $('cdTabs'); T.innerHTML = '';
     D.tabs.forEach(function (x) {
-      var b = el('button', tab === x.key ? 'on' : '', x.label);
+      var b = el('button', 'gc-tab' + (tab === x.key ? ' on' : ''));
       b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', tab === x.key);
-      if (x.key === 'dye') { var n = slots.filter(hasDye).length + (state.skin != null ? 1 : 0); if (n) b.appendChild(el('small', null, ' ' + n)); }
-      b.onclick = function () { tab = x.key; srcTab = 'all'; renderTabs(); renderList(); };
-      t.appendChild(b);
+      b.appendChild(tabIcon(x.key)); b.appendChild(el('span', null, x.label));
+      if (x.key === 'dye') { var n = slots.filter(hasDye).length + (state.skin != null ? 1 : 0); if (n) b.appendChild(el('em', null, n)); }
+      b.onclick = function () { tab = x.key; srcTab = 'all'; if (x.key === 'dye' && !dyeFocus) dyeFocus = firstDye(); renderAll(); };
+      T.appendChild(b);
     });
     var cur = D.tabs.filter(function (x) { return x.key === tab; })[0];
     var showSrc = cur && cur.groups.some(function (g) { return SRC_SLOTS[g.slot]; });
-    var sb = $('cdSrc'); sb.innerHTML = ''; sb.hidden = !showSrc;
-    if (showSrc) SRC_TABS.forEach(function (x) { var b = el('button', srcTab === x[0] ? 'on' : '', x[1]); b.onclick = function () { srcTab = x[0]; renderTabs(); renderList(); }; sb.appendChild(b); });
-    $('cdQ').hidden = tab === 'dye';
+    $('cdTools').hidden = tab === 'dye';
+    var S = $('cdSrc'); S.innerHTML = ''; S.hidden = !showSrc;
+    if (showSrc) SRC_TABS.forEach(function (x) { var b = el('button', srcTab === x[0] ? 'on' : '', x[1]); b.onclick = function () { srcTab = x[0]; renderAll(); }; S.appendChild(b); });
   }
   function renderList() {
     var L = $('cdList'); L.innerHTML = '';
@@ -279,133 +321,155 @@
       var list = D.items[g.slot].filter(function (it) { return (!it.g || it.g === state.g) && inSrc(it) && match(it); });
       if (!list.length) return;
       any = true;
-      if (g.label) L.appendChild(el('h4', 'cd-gh', g.label));
-      var grid = el('div', 'cd-grid');
+      if (g.label) L.appendChild(el('h4', 'gc-gh', g.label));
+      var grid = el('div', 'gc-grid');
       list.forEach(function (it) {
-        var b = el('button', 'cd-item' + (state.sel[g.slot] === it.id ? ' on' : ''));
-        b.title = pickG(it.n); b.appendChild(icon(it, 52)); b.appendChild(el('span', 'cd-nm', pickG(it.n)));
-        var note = D.note[String(it.id)], badge = srcOf[it.id] === 'shop' ? '상점' : srcOf[it.id] === 'combine' ? '합성' : (note && note.unobtainable ? '획득불가' : '');
-        if (badge) b.appendChild(el('span', 'cd-badge', badge));
-        if (it.dp) b.appendChild(el('span', 'cd-dp', '염색'));
+        var on = state.sel[g.slot] === it.id, b = el('button', 'gc-item' + (on ? ' on' : ''));
+        b.title = pickG(it.n);
+        var pic = el('span', 'gc-pic'); pic.appendChild(icon(it, 56)); b.appendChild(pic);
+        b.appendChild(el('span', 'gc-nm', pickG(it.n)));
+        var tags = el('span', 'gc-tags'), note = D.note[String(it.id)];
+        if (srcOf[it.id] === 'shop') tags.appendChild(el('i', 't-shop', '상점'));
+        else if (srcOf[it.id] === 'combine') tags.appendChild(el('i', 't-comb', '합성'));
+        if (note && note.unobtainable) tags.appendChild(el('i', 't-no', '획득불가'));
+        if (it.dp) { var dd = el('i', 't-dye'); dd.innerHTML = SVG.brush; dd.title = '염색 가능'; tags.appendChild(dd); }
+        b.appendChild(tags);
+        if (on) b.appendChild(el('span', 'gc-chk', '착용'));
         b.onclick = function () { setSlot(g.slot, it.id); };
         grid.appendChild(b);
       });
       L.appendChild(grid);
     });
-    if (!any) L.appendChild(el('p', 'cd-empty', '맞는 아이템이 없습니다.'));
-  }
-  function dyeBtn(s, k, label) {
-    var cid = s === 'skin' ? state.skin : dyeOf(s)[k], b = el('button', 'cd-dyebtn');
-    var sw = el('span', 'cd-sw'); sw.style.background = hex(cid) ? '#' + hex(cid) : swatchOf(s, k);
-    if (!hex(cid)) sw.classList.add('is-def');
-    b.appendChild(sw); b.appendChild(el('span', null, label + ' · ' + cname(cid)));
-    b.onclick = function () { openPalette(s, k, label); };
-    return b;
-  }
-  function renderDye(L) {
-    var rowsEl = el('div', 'cd-dye');
-    var r0 = el('div', 'cd-dyerow'); r0.appendChild(el('b', null, '피부색')); r0.appendChild(dyeBtn('skin', 0, '피부')); rowsEl.appendChild(r0);
-    slots.forEach(function (s) {
-      var it = item(s, state.sel[s]); if (!it || !it.dp) return;
-      var r = el('div', 'cd-dyerow'), h = el('div', 'cd-dyeh'); h.appendChild(icon(it, 40)); h.appendChild(el('b', null, SLOT_LABEL[s] + ' · ' + pickG(it.n))); r.appendChild(h);
-      var ps = el('div', 'cd-dyeparts');
-      for (var k = 0; k < it.dp; k++) ps.appendChild(dyeBtn(s, k, it.dp > 1 ? '부위 ' + (k + 1) : s === 'hair' ? '머리색' : s === 'eyes' ? '눈동자' : '색'));
-      r.appendChild(ps); rowsEl.appendChild(r);
-    });
-    if (!slots.some(function (s) { var it = item(s, state.sel[s]); return it && it.dp; })) rowsEl.appendChild(el('p', 'cd-empty', '헤어·눈·모자·의복을 입으면 여기서 색을 바꿀 수 있습니다.'));
-    if (anyDye()) { var c = el('button', 'cd-clear', '염색 모두 지우기'); c.onclick = function () { state.dye = {}; state.skin = null; refresh(); }; rowsEl.appendChild(c); }
-    L.appendChild(rowsEl);
+    if (!any) L.appendChild(el('p', 'gc-empty', '맞는 아이템이 없습니다.'));
   }
 
-  // ---------- 색 고르기 창
-  var popT = null;
-  function openPalette(s, k, label) {
-    popT = { s: s, k: k };
-    $('cdPopT').textContent = (s === 'skin' ? '피부색' : SLOT_LABEL[s] + ' ' + label) + ' 고르기';
-    var B = $('cdPopB'); B.innerHTML = '';
-    var cur = s === 'skin' ? state.skin : dyeOf(s)[k];
-    var def = el('button', 'cd-defbtn' + (cur == null ? ' on' : ''), '기본 색'); def.onclick = function () { setColor(null); }; B.appendChild(def);
-    var groups = s === 'skin' ? [{ n: '피부색', c: D.dye.skin }] : D.dye.palette;
-    groups.forEach(function (g) {
-      B.appendChild(el('h4', 'cd-gh', g.n));
-      var grid = el('div', 'cd-pal');
-      g.c.forEach(function (id) {
-        if (!hex(id)) return;
-        var b = el('button', 'cd-pc' + (cur === id ? ' on' : '')); b.style.background = '#' + hex(id);
-        b.title = cname(id); b.setAttribute('aria-label', cname(id));
-        b.onclick = function () { setColor(id); };
-        grid.appendChild(b);
+  // ---------- 염색 작업대
+  function firstDye() {
+    for (var i = 0; i < BOARD.length; i++) { var it = item(BOARD[i], state.sel[BOARD[i]]); if (it && it.dp) return { s: BOARD[i], k: 0 }; }
+    return { s: 'skin', k: 0 };
+  }
+  function openDye(s, k) { dyeFocus = { s: s, k: k }; tab = 'dye'; renderAll(); }
+  function renderDye(L) {
+    if (!dyeFocus || (dyeFocus.s !== 'skin' && !(item(dyeFocus.s, state.sel[dyeFocus.s]) || {}).dp)) dyeFocus = firstDye();
+    var targets = el('div', 'gc-dt');
+    function chip(s, k, it) {
+      var on = dyeFocus.s === s && dyeFocus.k === k, b = el('button', 'gc-dchip' + (on ? ' on' : ''));
+      var sw = el('i'); sw.style.background = partColor(s, k); b.appendChild(sw);
+      b.appendChild(el('span', null, (s === 'skin' ? '' : SLOT_LABEL[s] + ' ') + partName(s, it, k)));
+      b.onclick = function () { dyeFocus = { s: s, k: k }; renderList(); };
+      targets.appendChild(b);
+    }
+    chip('skin', 0, null);
+    BOARD.forEach(function (s) { var it = item(s, state.sel[s]); if (it && it.dp) for (var k = 0; k < it.dp; k++) chip(s, k, it); });
+    L.appendChild(targets);
+
+    var f = dyeFocus, it = f.s === 'skin' ? null : item(f.s, state.sel[f.s]);
+    var cur = f.s === 'skin' ? state.skin : dyeOf(f.s)[f.k];
+    var head = el('div', 'gc-dhead');
+    var big = el('span', 'gc-dbig'); big.style.background = partColor(f.s, f.k); head.appendChild(big);
+    var tx = el('div'); tx.appendChild(el('small', null, f.s === 'skin' ? '캐릭터 피부' : SLOT_LABEL[f.s] + ' · ' + pickG(it.n) + ' · ' + partName(f.s, it, f.k)));
+    tx.appendChild(el('b', null, cname(cur))); head.appendChild(tx);
+    var def = el('button', 'gc-def' + (cur == null ? ' on' : ''), '기본 색으로'); def.onclick = function () { setColor(null); }; head.appendChild(def);
+    L.appendChild(head);
+
+    var groups = f.s === 'skin' ? [{ n: '피부색', c: D.dye.skin }] : D.dye.palette;
+    if (palGroup >= groups.length) palGroup = 0;
+    if (groups.length > 1) {
+      var gt = el('div', 'gc-gtabs');
+      groups.forEach(function (g, i) {
+        var b = el('button', i === palGroup ? 'on' : ''), mid = g.c.filter(hex)[Math.floor(g.c.filter(hex).length / 2)];
+        var d = el('i'); d.style.background = '#' + hex(mid); b.appendChild(d); b.appendChild(el('span', null, g.n));
+        b.onclick = function () { palGroup = i; renderList(); }; gt.appendChild(b);
       });
-      B.appendChild(grid);
+      L.appendChild(gt);
+    }
+    var pal = el('div', 'gc-pal');
+    groups[palGroup].c.forEach(function (id) {
+      if (!hex(id)) return;
+      var b = el('button', 'gc-pc' + (cur === id ? ' on' : '')); b.style.background = '#' + hex(id);
+      b.title = cname(id); b.setAttribute('aria-label', cname(id));
+      b.onclick = function () { setColor(id); }; pal.appendChild(b);
     });
-    $('cdPop').hidden = false;
+    L.appendChild(pal);
+    if (anyDye()) { var c = el('button', 'gc-clear', '염색 전부 되돌리기'); c.onclick = function () { state.dye = {}; state.skin = null; refresh(); }; L.appendChild(c); }
   }
   function setColor(id) {
-    var t = popT; if (!t) return;
-    if (t.s === 'skin') state.skin = id;
+    var f = dyeFocus; if (!f) return;
+    if (f.s === 'skin') state.skin = id;
     else {
-      var it = item(t.s, state.sel[t.s]), arr = (state.dye[t.s] || []).slice(0, it.dp);
+      var it = item(f.s, state.sel[f.s]); if (!it) return;
+      var arr = (state.dye[f.s] || []).slice(0, it.dp);
       while (arr.length < it.dp) arr.push(null);
-      arr[t.k] = id;
-      if (arr.some(function (x) { return x != null; })) state.dye[t.s] = arr; else delete state.dye[t.s];
+      arr[f.k] = id;
+      if (arr.some(function (x) { return x != null; })) state.dye[f.s] = arr; else delete state.dye[f.s];
     }
-    $('cdPop').hidden = true; popT = null; refresh();
+    refresh();
   }
-  $('cdPop').addEventListener('click', function (e) { if (e.target === this || e.target.hasAttribute('data-close')) { this.hidden = true; popT = null; } });
-  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') $('cdPop').hidden = true; });
 
-  // ---------- 왼쪽 패널
-  function renderLeft() {
-    [].forEach.call($('cdG').children, function (b) { b.className = b.getAttribute('data-g') === state.g ? 'on' : ''; });
-    [].forEach.call($('cdBg').children, function (b) { b.className = b.getAttribute('data-bg') === state.bg ? 'on' : ''; });
-    $('cdDir').textContent = VIEW_NAME[state.view];
-    var P = $('cdPk'), n = 0; P.innerHTML = '';
-    slots.forEach(function (s) {
-      var it = item(s, state.sel[s]); if (!it) return; n++;
-      var li = el('li'), b = el('button', 'cd-pick');
-      b.appendChild(icon(it, 36));
-      var t = el('span', 'cd-pt'); t.appendChild(el('small', null, SLOT_LABEL[s])); t.appendChild(el('b', null, pickG(it.n)));
-      if (hasDye(s)) t.appendChild(el('small', 'cd-pdye', dyeOf(s).map(cname).join(' · ')));
-      b.appendChild(t); b.appendChild(el('span', 'cd-x', '벗기'));
-      b.onclick = function () { setSlot(s, null); };
-      li.appendChild(b); P.appendChild(li);
+  // ---------- 왼쪽 위: 성별·배경·방향
+  function renderTop() {
+    [].forEach.call($('cdG').children, function (b) { var on = b.getAttribute('data-g') === state.g; b.className = on ? 'on' : ''; b.setAttribute('aria-checked', on); });
+    [].forEach.call($('cdBg').children, function (b) { var on = b.getAttribute('data-bg') === state.bg; b.className = on ? 'on' : ''; b.setAttribute('aria-checked', on); });
+    var Dl = $('cdDial'); Dl.innerHTML = '';
+    [3, 4, 5, 6, 7, 0, 1, 2].forEach(function (v) {
+      var b = el('button', v === state.view ? 'on' : '', VIEW_ARROW[v]); b.title = VIEW_NAME[v]; b.setAttribute('aria-label', VIEW_NAME[v]);
+      b.onclick = function () { state.view = v; refresh(); }; Dl.appendChild(b);
     });
-    $('cdPn').textContent = n + '개';
-    if (!n) P.appendChild(el('li', 'cd-empty', '입은 아이템이 없습니다.'));
-    renderPresets();
   }
+
+  // ---------- 보관함 (썸네일)
   function presets() { try { return JSON.parse(localStorage.getItem(PRESET_KEY)) || []; } catch (e) { return []; } }
+  function putPresets(p) { try { localStorage.setItem(PRESET_KEY, JSON.stringify(p)); return true; } catch (e) { return false; } }
+  function thumb(codeStr) {
+    var keep = JSON.stringify(state), c = document.createElement('canvas');
+    if (applyCode(codeStr)) { state.bg = 'none'; compose(c, 1, false, 0); }
+    var s = JSON.parse(keep); state.g = s.g; state.sel = s.sel; state.dye = s.dye; state.skin = s.skin; state.bg = s.bg; state.view = s.view;
+    return c;
+  }
   function renderPresets() {
     var L = $('cdPl'), p = presets(); L.innerHTML = '';
-    if (!p.length) { L.appendChild(el('li', 'cd-empty', '저장한 프리셋이 없습니다.')); return; }
+    $('cdPc').textContent = p.length + ' / 12';
+    if (!p.length) { L.appendChild(el('p', 'gc-empty', '마음에 드는 코디를 담아 두면 여기서 바로 불러올 수 있어요.')); return; }
     p.forEach(function (x, i) {
-      var li = el('li'), a = el('button', 'cd-pload', x.n); a.onclick = function () { if (applyCode(x.c)) { refresh(); status('「' + x.n + '」을 불러왔습니다.'); } };
-      var d = el('button', 'cd-pdel', '삭제'); d.setAttribute('aria-label', x.n + ' 삭제');
-      d.onclick = function () { var q = presets(); q.splice(i, 1); try { localStorage.setItem(PRESET_KEY, JSON.stringify(q)); } catch (e) {} renderPresets(); };
-      li.appendChild(a); li.appendChild(d); L.appendChild(li);
+      var card = el('div', 'gc-pcard'), b = el('button', 'gc-pload');
+      if (atlas && atlas.complete) b.appendChild(thumb(x.c));
+      b.appendChild(el('span', null, x.n)); b.title = x.n + ' 불러오기';
+      b.onclick = function () { if (applyCode(x.c)) { refresh(); status('「' + x.n + '」을 입혔습니다.'); } };
+      var d = el('button', 'gc-pdel'); d.innerHTML = SVG.x; d.setAttribute('aria-label', x.n + ' 삭제');
+      d.onclick = function () { var q = presets(); q.splice(i, 1); putPresets(q); renderPresets(); };
+      card.appendChild(b); card.appendChild(d); L.appendChild(card);
     });
   }
   $('cdPbtn').onclick = function () {
-    var n = $('cdPname').value.trim() || ('코디 ' + (presets().length + 1)), p = presets();
-    if (p.length >= 12) { status('프리셋은 12개까지 저장할 수 있습니다.'); return; }
+    var p = presets();
+    if (p.length >= 12) { status('보관함은 12칸까지예요. 하나를 지운 뒤 담아 주세요.'); return; }
+    var n = (prompt('코디 이름', '코디 ' + (p.length + 1)) || '').trim().slice(0, 20);
+    if (!n) return;
     p.unshift({ n: n, c: code() });
-    try { localStorage.setItem(PRESET_KEY, JSON.stringify(p)); $('cdPname').value = ''; status('프리셋을 저장했습니다.'); } catch (e) { status('이 브라우저에서는 저장할 수 없습니다.'); }
+    status(putPresets(p) ? '보관함에 담았습니다.' : '이 브라우저에서는 저장할 수 없습니다.');
     renderPresets();
   };
-  $('cdG').onclick = function (e) { var g = e.target.getAttribute('data-g'); if (g) setGender(g); };
-  $('cdBg').onclick = function (e) { var v = e.target.getAttribute('data-bg'); if (!v) return; state.bg = v; loadBg(v); refresh(); };
-  [].forEach.call(root.querySelectorAll('[data-turn]'), function (b) { b.onclick = function () { state.view = (state.view + (+b.getAttribute('data-turn')) + 8) % 8; refresh(); }; });
-  cv.parentNode.addEventListener('keydown', function (e) { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { state.view = (state.view + (e.key === 'ArrowLeft' ? 1 : 7)) % 8; refresh(); } });
-  root.querySelector('.cd-acts').onclick = function (e) {
-    var a = e.target.getAttribute('data-act');
+
+  // ---------- 이벤트
+  $('cdG').onclick = function (e) { var b = e.target.closest('button'); if (b) setGender(b.getAttribute('data-g')); };
+  $('cdBg').onclick = function (e) { var b = e.target.closest('button'); if (!b) return; state.bg = b.getAttribute('data-bg'); loadBg(state.bg); refresh(); };
+  root.querySelector('.gc-stage').addEventListener('keydown', function (e) { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); state.view = (state.view + (e.key === 'ArrowLeft' ? 1 : 7)) % 8; refresh(); } });
+  (function () {   // 미리보기를 좌우로 끌면 회전
+    var st = root.querySelector('.gc-stage'), x0 = null;
+    st.addEventListener('pointerdown', function (e) { x0 = e.clientX; });
+    window.addEventListener('pointerup', function (e) { if (x0 == null) return; var dx = e.clientX - x0; x0 = null; if (Math.abs(dx) > 30) { state.view = (state.view + (dx < 0 ? 1 : 7)) % 8; refresh(); } });
+  })();
+  root.querySelector('.gc-acts').onclick = function (e) {
+    var b = e.target.closest('button'); if (!b) return; var a = b.getAttribute('data-act');
     if (a === 'rand') randomize();
-    else if (a === 'reset') { state.sel = defaults(); state.dye = {}; state.skin = null; state.view = 0; refresh(); status('초기화했습니다.'); }
+    else if (a === 'reset') { state.sel = defaults(); state.dye = {}; state.skin = null; state.view = 0; refresh(); status('처음 모습으로 돌렸습니다.'); }
     else if (a === 'link') {
       var url = location.href.split('#')[0] + '#' + code();
-      (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(function () { status('링크를 복사했습니다.'); }, function () { prompt('이 주소를 복사하세요', url); });
+      (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(function () { status('공유 링크를 복사했습니다.'); }, function () { prompt('이 주소를 복사하세요', url); });
     } else if (a === 'png') {
-      var c = document.createElement('canvas'), go = function () { compose(c, 4, true, 0); var l = document.createElement('a'); l.download = 'gk-coordi.png'; l.href = c.toDataURL('image/png'); l.click(); status('이미지를 저장했습니다.'); };
-      if (anyDye() && !indexData) { loadIndex(); status('염색 그림을 불러오는 중입니다. 잠시 뒤 다시 눌러 주세요.'); } else go();
+      if (anyDye() && !indexData) { loadIndex(); status('염색 그림을 준비 중이에요. 잠시 뒤 다시 눌러 주세요.'); return; }
+      var c = document.createElement('canvas'); compose(c, 4, true, 0);
+      var l = document.createElement('a'); l.download = 'gk-coordi.png'; l.href = c.toDataURL('image/png'); l.click(); status('PNG로 저장했습니다.');
     }
   };
   $('cdQ').addEventListener('input', function () { query = this.value.trim(); renderList(); });
@@ -415,7 +479,8 @@
     var o = bgImg[k] = { b: b, img: new Image(), ok: false }; o.img.crossOrigin = 'anonymous';
     o.img.onload = function () { o.ok = true; draw(); }; o.img.src = ASSET('bg-' + k + '.webp');
   }
-  function refresh() { renderTabs(); renderList(); renderLeft(); draw(); save(); }
+  function renderAll() { renderTop(); renderTabs(); renderList(); renderBoard(); draw(); save(); }
+  function refresh() { renderAll(); renderPresets(); }
   window.addEventListener('resize', function () { clearTimeout(refresh.t); refresh.t = setTimeout(function () { draw(); }, 120); });
 
   // ---------- 시작
@@ -429,7 +494,7 @@
     if (location.hash) try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
     loadBg(state.bg);
     atlas = new Image(); atlas.crossOrigin = 'anonymous';
-    atlas.onload = function () { $('cdLoad').hidden = true; draw(); };
+    atlas.onload = function () { $('cdLoad').hidden = true; draw(); renderPresets(); };
     atlas.onerror = function () { $('cdLoad').textContent = '그림을 불러오지 못했습니다. 새로고침해 주세요.'; };
     atlas.src = ASSET('atlas.webp');
     refresh();
