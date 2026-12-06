@@ -84,7 +84,7 @@
   function loadIndex() {
     if (indexData || indexLoading) return;
     indexLoading = true;
-    var im = new Image();
+    var im = new Image(); im.crossOrigin = 'anonymous';
     im.onload = function () {
       var c = document.createElement('canvas'); c.width = im.width; c.height = im.height;
       var cc = c.getContext('2d', { willReadFrequently: true }); cc.drawImage(im, 0, 0);
@@ -163,7 +163,7 @@
   function draw(t) {
     if (!D || !atlas || !atlas.complete) return;
     if (anyDye() && !indexData) loadIndex();
-    if (curFx().length && !fxImg) { fxImg = new Image(); fxImg.onload = function () { draw(); }; fxImg.src = ASSET('fx.webp'); }
+    if (curFx().length && !fxImg) { fxImg = new Image(); fxImg.crossOrigin = 'anonymous'; fxImg.onload = function () { draw(); }; fxImg.src = ASSET('fx.webp'); }
     var k = scaleNow(), dpr = window.devicePixelRatio || 1;
     compose(cv, k, true, t);
     if (curFx().length && !fxRaf && !document.hidden) fxRaf = requestAnimationFrame(function tick(now) { fxRaf = 0; if (!curFx().length) return; compose(cv, k, true, now); fxRaf = requestAnimationFrame(tick); });
@@ -412,7 +412,7 @@
   function loadBg(k) {
     if (k === 'none' || bgImg[k]) return;
     var b = D.bgs.filter(function (x) { return x.k === k; })[0]; if (!b) return;
-    var o = bgImg[k] = { b: b, img: new Image(), ok: false };
+    var o = bgImg[k] = { b: b, img: new Image(), ok: false }; o.img.crossOrigin = 'anonymous';
     o.img.onload = function () { o.ok = true; draw(); }; o.img.src = ASSET('bg-' + k + '.webp');
   }
   function refresh() { renderTabs(); renderList(); renderLeft(); draw(); save(); }
@@ -428,7 +428,7 @@
     if (!(start && applyCode(start))) state.sel = defaults();
     if (location.hash) try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
     loadBg(state.bg);
-    atlas = new Image();
+    atlas = new Image(); atlas.crossOrigin = 'anonymous';
     atlas.onload = function () { $('cdLoad').hidden = true; draw(); };
     atlas.onerror = function () { $('cdLoad').textContent = '그림을 불러오지 못했습니다. 새로고침해 주세요.'; };
     atlas.src = ASSET('atlas.webp');
