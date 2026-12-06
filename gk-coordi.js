@@ -17,7 +17,7 @@
   var PRESET_KEY = 'gk-coordi-presets', STATE_KEY = 'gk-coordi-state';
 
   var D, E, atlas, slots, byId = {}, srcOf = {}, GEAR = {};
-  var state = { g: 'm', sel: {}, dye: {}, skin: null, bg: 'none', view: 0 };
+  var state = { g: 'm', sel: {}, dye: {}, skin: null, bg: 'room', view: 0 };
   var tab = 'hair', srcTab = 'all', query = '', dyeFocus = null, palGroup = 0;
   var bgImg = {}, indexData = null, indexLoading = false, fxImg = null, fxRaf = 0;
   var off = document.createElement('canvas'), offCtx = off.getContext('2d');
@@ -36,7 +36,7 @@
     '<div class="gc">' +
     '<section class="gc-room">' +
     '<div class="gc-top"><div class="gc-tg" id="cdG" role="radiogroup" aria-label="성별"><button data-g="m">남</button><button data-g="w">여</button></div>' +
-    '<div class="gc-bgs" id="cdBg" role="radiogroup" aria-label="배경"><button data-bg="none" title="배경 없음"><i class="gc-bgi n"></i></button><button data-bg="day" title="낮"><i class="gc-bgi d"></i></button><button data-bg="night" title="밤"><i class="gc-bgi k"></i></button></div></div>' +
+    '<div class="gc-bgs" id="cdBg" role="radiogroup" aria-label="배경"></div></div>' +
     '<div class="gc-stage" tabindex="0" aria-label="미리보기, 좌우 화살표로 방향 전환"><canvas id="cdCv" role="img" aria-label="코디 미리보기"></canvas><p class="gc-load" id="cdLoad">그림을 불러오는 중…</p></div>' +
     '<div class="gc-dial" id="cdDial" role="radiogroup" aria-label="방향"></div>' +
     '<div class="gc-acts">' +
@@ -147,8 +147,8 @@
     var bg = withBg && state.bg !== 'none' && bgImg[state.bg];
     if (bg && bg.ok) {
       var b = bg.b, fy = C.oy * scale, W = target.width, H = target.height;
-      var S = Math.max(W / b.w, fy / (b.feet * b.h), (H - fy) / ((1 - b.feet) * b.h)), bw = b.w * S, bh = b.h * S;
-      tc.imageSmoothingEnabled = true; tc.imageSmoothingQuality = 'high';
+      var S = Math.max(W / b.w, fy / (b.feet * b.h), (H - fy) / ((1 - b.feet) * b.h)) * (b.zoom || 1), bw = b.w * S, bh = b.h * S;
+      tc.imageSmoothingEnabled = !b.px; tc.imageSmoothingQuality = 'high';
       tc.drawImage(bg.img, (W - bw) / 2, fy - b.feet * bh, bw, bh);
       var rx = 14 * scale; tc.save(); tc.translate(C.ox * scale, fy); tc.scale(1, 0.25);
       var g = tc.createRadialGradient(0, 0, 0, 0, 0, rx); g.addColorStop(0, 'rgba(0,0,0,.38)'); g.addColorStop(1, 'rgba(0,0,0,0)');
@@ -178,11 +178,11 @@
   }
 
   // ---------- 공유 코드 (#c=성별.슬롯별36진수&d=..&s=..&b=..&v=..)
-  var BG_CODE = { none: 'x', day: 'd', night: 'n' }, BG_FROM = { x: 'none', d: 'day', n: 'night' };
+  function bgOk(k) { return k === 'none' || D.bgs.some(function (b) { return b.k === k; }); }
   function code() {
     var c = state.g + '.' + slots.map(function (s) { return state.sel[s] != null ? b36(state.sel[s]) : ''; }).join('.').replace(/\.+$/, ''), parts = [];
     slots.forEach(function (s, i) { if (state.sel[s] != null && hasDye(s)) parts.push(b36(i) + '-' + dyeOf(s).map(function (x) { return x == null ? '' : b36(x); }).join('-')); });
-    return 'c=' + c + (parts.length ? '&d=' + parts.join('_') : '') + (state.skin != null ? '&s=' + b36(state.skin) : '') + '&b=' + BG_CODE[state.bg] + (state.view ? '&v=' + state.view : '');
+    return 'c=' + c + (parts.length ? '&d=' + parts.join('_') : '') + (state.skin != null ? '&s=' + b36(state.skin) : '') + '&b=' + state.bg + (state.view ? '&v=' + state.view : '');
   }
   function applyCode(h) {
     var q = {};
@@ -200,7 +200,7 @@
       if (arr.some(function (x) { return x != null; })) state.dye[s] = arr;
     });
     if (q.s && hex(parseInt(q.s, 36))) state.skin = parseInt(q.s, 36);
-    state.bg = BG_FROM[q.b] || 'none';
+    state.bg = bgOk(q.b) ? q.b : 'room';
     state.view = /^[0-7]$/.test(q.v || '') ? +q.v : 0;
     return true;
   }
@@ -409,7 +409,13 @@
   // ---------- 왼쪽 위: 성별·배경·방향
   function renderTop() {
     [].forEach.call($('cdG').children, function (b) { var on = b.getAttribute('data-g') === state.g; b.className = on ? 'on' : ''; b.setAttribute('aria-checked', on); });
-    [].forEach.call($('cdBg').children, function (b) { var on = b.getAttribute('data-bg') === state.bg; b.className = on ? 'on' : ''; b.setAttribute('aria-checked', on); });
+    var G = $('cdBg'); G.innerHTML = '';
+    [{ k: 'none', n: '배경 없음' }].concat(D.bgs).forEach(function (b) {
+      var on = b.k === state.bg, x = el('button', on ? 'on' : ''), i = el('i', 'gc-bgi' + (b.k === 'none' ? ' n' : ''));
+      if (b.k !== 'none') i.style.backgroundImage = 'url(' + ASSET('bg-' + b.k + '.webp') + ')';
+      x.title = b.n; x.setAttribute('aria-label', b.n); x.setAttribute('aria-checked', on); x.setAttribute('data-bg', b.k);
+      x.appendChild(i); G.appendChild(x);
+    });
     var Dl = $('cdDial'); Dl.innerHTML = '';
     [3, 4, 5, 6, 7, 0, 1, 2].forEach(function (v) {
       var b = el('button', v === state.view ? 'on' : '', VIEW_ARROW[v]); b.title = VIEW_NAME[v]; b.setAttribute('aria-label', VIEW_NAME[v]);

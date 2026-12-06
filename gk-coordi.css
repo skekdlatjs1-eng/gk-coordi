@@ -13,10 +13,8 @@
 .gc-bgs{display:flex;gap:6px}
 .gc-bgs button{border:2px solid transparent;background:none;padding:0;border-radius:50%;width:32px;height:32px}
 .gc-bgs button.on{border-color:var(--gc-gold)}
-.gc-bgi{display:block;width:24px;height:24px;margin:2px;border-radius:50%}
+.gc-bgi{display:block;width:24px;height:24px;margin:2px;border-radius:50%;background-size:cover;background-position:center 70%;image-rendering:pixelated}
 .gc-bgi.n{background:repeating-conic-gradient(var(--m1) 0 25%,var(--soft) 0 50%) 0 0/8px 8px;box-shadow:inset 0 0 0 1px var(--line)}
-.gc-bgi.d{background:linear-gradient(180deg,#8ec5ff 0 55%,#6fae5a 55%)}
-.gc-bgi.k{background:linear-gradient(180deg,#1d2850 0 55%,#2c4a3a 55%)}
 .gc-stage{position:relative;border-radius:18px;overflow:hidden;aspect-ratio:152/120;background:radial-gradient(60% 55% at 50% 58%,color-mix(in srgb,var(--gc-gold) 22%,transparent),transparent 70%),radial-gradient(40% 8% at 50% 80%,rgba(0,0,0,.35),transparent 70%),linear-gradient(180deg,var(--m2),var(--m1));cursor:grab;touch-action:pan-y;outline:none}
 .gc-stage:focus-visible{box-shadow:0 0 0 2px var(--gc-gold)}
 .gc-stage:active{cursor:grabbing}
